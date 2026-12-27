@@ -1,0 +1,56 @@
+#!/usr/bin/env sh
+
+# Synopsis:
+# Run the program in a folder once, after bin/build-program.sh has built it.
+
+# Arguments:
+# $1: path to the folder that holds the built program
+
+# Environment:
+# INTEROP_CALLS and INTEROP_REPLIES are the paths of two named pipes, set by the caller.
+# The program inherits them, and its library uses them to talk to the caller.
+
+# Output:
+# The program's output, error output and exit code.
+# A program that panics ends with exit code 1, after Scarb's line that names the panic.
+# A program that panics with the text "exit <code>" ends with that code, and the line is left out.
+
+# Example:
+# INTEROP_CALLS=/tmp/calls INTEROP_REPLIES=/tmp/replies ./bin/run-program.sh path/to/program/folder/
+
+if [ -z "$1" ]; then
+    echo "usage: ./bin/run-program.sh path/to/program/folder/" >&2
+    exit 1
+fi
+
+cd "$1" || exit 1
+
+if [ ! -f program/target/dev/program.executable.json ]; then
+    echo "The program has not been built. Build it with bin/build-program.sh first." >&2
+    exit 1
+fi
+
+cd program || exit 1
+
+# Scarb prints "Executing program" before the program's output, and a panic as the last line.
+# Cairo has no exit function, so a panic is the only way a program can stop early.
+{
+    scarb --offline --global-cache-dir .cache execute --no-build --output none
+    echo $? > target/exit-code
+} | awk '
+    NR == 1 && /^ *Executing program$/ { next }
+    held { print line; held = 0 }
+    /error: Panicked with "exit [0-9]+"\.$/ { line = $0; held = 1; next }
+    { print; fflush() }
+    END {
+        if (held) {
+            code = line
+            sub(/^.*error: Panicked with "exit /, "", code)
+            sub(/error: Panicked with "exit [0-9]+"\.$/, "", line)
+            printf "%s", line
+            exit code + 0
+        }
+        getline code < "target/exit-code"
+        exit code + 0
+    }
+'

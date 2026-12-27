@@ -24,5 +24,7 @@ ENV PATH=$PATH:/opt/test-runner/bin/scarb/bin
 WORKDIR /opt/test-runner
 
 COPY bin/run.sh bin/run.sh
+COPY bin/build-program.sh bin/build-program.sh
+COPY bin/run-program.sh bin/run-program.sh
 
 ENTRYPOINT ["/opt/test-runner/bin/run.sh"]
