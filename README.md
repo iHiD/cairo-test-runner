@@ -65,6 +65,8 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 A Cairo program can't open a file, so the program's library uses Scarb's `shell` oracle to send each call to the caller and read the reply.
 The program's output and error output are its own.
 
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+
 Cairo has no exit function, and a panic is the only way a program can stop early.
 A program that panics ends with exit code 1, and Scarb's `error: Panicked with` line is the last line of its output.
 A program that panics with the text `exit <code>`, such as `panic!("exit 0")`, ends with that code, and the script leaves the line out.
