@@ -1,0 +1,3 @@
+move	5
+can_move	6
+turn_left	7
