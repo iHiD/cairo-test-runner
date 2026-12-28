@@ -1,0 +1,26 @@
+@launched	programs.stdout	programs.executed_lines
+@line_started	26
+@variable_changed	15	steps	2
+@line_started	16
+@variable_changed	16	done	0
+@line_started	17
+@line_started	18
+move	18
+@line_started	19
+@variable_changed	19	done	1
+@line_started	17
+@line_started	18
+move	18
+@line_started	19
+@variable_changed	19	done	2
+@line_started	21
+@variable_changed	26	walked	2
+@line_started	27
+@variable_changed	27	path	[]
+@line_started	28
+@variable_changed	28	path	[2]
+@line_started	29
+@variable_changed	29	food	<value>
+@line_started	30
+@line_started	11
+@line_started	31

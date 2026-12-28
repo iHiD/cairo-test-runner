@@ -16,9 +16,14 @@ work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
 # $1: program folder
+# $2: a folder to take the library's files from as well (optional)
 build_program() {
     rm -rf "${work_dir}/program"
-    cp -r "$1" "${work_dir}/program"
+    mkdir "${work_dir}/program"
+    if [ -n "$2" ]; then
+        cp "$2/interop.cairo" "$2/maze.cairo" "$2/preprocess.sh" "${work_dir}/program/"
+    fi
+    cp -r "$1/." "${work_dir}/program"
     bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
     build_exit_code=$?
 }
@@ -73,15 +78,24 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(received)" "@launched programs.stdout,move 5,"
+check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 check "maze, failed call: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(received)" "@launched programs.stdout,move 5,"
+check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
 check "maze, done: exit code" "${program_exit_code}" 0
 check "maze, done: output" "$(cat "${work_dir}/output")" ""
+
+echo "lines: a traced build, with one value it can't report after it was moved"
+build_program program-tests/lines program-tests/maze
+check "lines: build exit code" "${build_exit_code}" 0
+check "lines: build output" "$(cat "${work_dir}/build-output")" ""
+run_program 'ok\ttrue'
+diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
+check "lines: exit code" "${program_exit_code}" 0
+check "lines: output" "$(cat "${work_dir}/output")" "Walked 2"
 
 echo "panics: a panic gives exit code 1 and Scarb's line"
 build_program program-tests/panics
