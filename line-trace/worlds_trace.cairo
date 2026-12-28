@@ -34,12 +34,21 @@ pub fn line(line: u32, function: u32) {
 }
 
 pub fn changed<T, impl S: Show<T>>(line: u32, name: ByteArray, value: @T) {
-    send(format!("V\t{}\t{}\t{}", line, name, escape(@S::show(value))));
+    send(format!("V\t{}\t{}\t{}", line, name, escape(@S::show(value), MAX_VALUE_LENGTH)));
 }
 
 // Sent after a statement that may have changed the variable. The runner sends it if it did.
 pub fn touched<T, impl S: Show<T>>(line: u32, name: ByteArray, value: @T) {
-    send(format!("M\t{}\t{}\t{}", line, name, escape(@S::show(value))));
+    send(format!("M\t{}\t{}\t{}", line, name, escape(@S::show(value), MAX_VALUE_LENGTH)));
+}
+
+// Takes the place of println! and print!. The runner sends the text with its line, and prints it too.
+pub fn print(line: u32, new_line: bool, text: ByteArray) {
+    let mut text = text;
+    if new_line {
+        text.append_byte('\n');
+    }
+    send(format!("P\t{}\t{}", line, escape(@text, text.len())));
 }
 
 pub fn enter(function: u32, name: ByteArray, line: u32) {
@@ -55,12 +64,12 @@ fn send(event: ByteArray) {
 }
 
 // Writes a tab, a new line, a carriage return and a backslash as `\t`, `\n`, `\r` and `\\`,
-// and cuts the text to MAX_VALUE_LENGTH bytes.
-fn escape(text: @ByteArray) -> ByteArray {
+// and cuts the text to the length given.
+fn escape(text: @ByteArray, max_length: usize) -> ByteArray {
     let mut escaped: ByteArray = "";
     let mut i = 0;
-    let length = if text.len() > MAX_VALUE_LENGTH {
-        MAX_VALUE_LENGTH
+    let length = if text.len() > max_length {
+        max_length
     } else {
         text.len()
     };
