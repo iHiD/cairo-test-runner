@@ -68,7 +68,7 @@ The package is built with the feature `calls_on_stdout`, so the program's librar
 The script reads the program's output with `awk`, and writes those lines to the calls pipe in the order they were printed.
 The rest of the output is the program's own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.executed_lines`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
 
 ### Executed lines
 
@@ -92,6 +92,15 @@ The world's calls go through the same output, so every event stays in order with
 If the traced copy fails to compile, for example because it reports a value after a method took it, the build writes the copy again without reporting values on the lines the compiler named, and tries once more.
 If that fails too, the program is the plain build, and the run leaves `programs.executed_lines` out of `@launched`.
 The compiler's errors and warnings always come from a build of the code as it was written.
+
+### Structured errors
+
+If the program doesn't compile, `bin/build-program.sh` sends an `@error_raised` event for each error in the compiler's output, with its line, its code as the type (such as `E0006`), its message, its columns and its text.
+If `worlds_lines` couldn't parse `main.cairo`, it sends only the first error, as a syntax error, because later ones are often knock-on errors.
+
+If the program panics, `bin/run-program.sh` sends an `@error_raised` event of kind `runtime` with the type `panic` and the panic's text.
+A panic carries no line, so the event takes the current line from the tracer, and an `@error_frame_added` event follows for each function that was running, innermost first.
+If the program isn't traced, the error has no line and no frames.
 
 Cairo has no exit function, and a panic is the only way a program can stop early.
 A program that panics ends with exit code 1, and Scarb's `error: Panicked with` line is the last line of its output.
