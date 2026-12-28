@@ -7,6 +7,7 @@
 //! existing line, so the compiler and the tracer name the same lines as the original.
 //! Calls that report values are left off the lines given to `--skip-lines`, which is how
 //! the build retries a copy that failed to compile.
+//! Each `println!` and `print!` becomes a call that sends the text with its line.
 
 use std::collections::BTreeSet;
 use std::process::ExitCode;
@@ -20,6 +21,8 @@ const TRACE: &str = "crate::worlds_trace";
 
 struct Insertion {
     offset: usize,
+    // How many bytes of the source the text takes the place of.
+    replaces: usize,
     order: usize,
     text: String,
 }
@@ -60,8 +63,34 @@ impl<'a> Rewriter<'a> {
     }
 
     fn insert(&mut self, offset: usize, text: String) {
+        self.replace(offset, 0, text);
+    }
+
+    fn replace(&mut self, offset: usize, replaces: usize, text: String) {
         let order = self.insertions.len();
-        self.insertions.push(Insertion { offset, order, text });
+        self.insertions.push(Insertion { offset, replaces, order, text });
+    }
+
+    // `println!("{}", x)` on line 7 becomes `print(7, true, format!("{}", x))`.
+    fn print(&mut self, node: SyntaxNode<'a>) {
+        let db = self.db;
+        let call = ast::ExprInlineMacro::from_syntax_node(db, node);
+        let new_line = match self.text(call.path(db).as_syntax_node()) {
+            "println" => "true",
+            "print" => "false",
+            _ => return,
+        };
+        let start = self.start(node);
+        let line = self.line_of(start);
+        let arguments = call.arguments(db).as_syntax_node();
+        let inside = self.text(arguments);
+        if inside.len() <= 2 || inside[1..inside.len() - 1].trim().is_empty() {
+            self.replace(start, self.end(node) - start, format!("{TRACE}::print({line}, {new_line}, \"\")"));
+            return;
+        }
+        let bang = self.end(call.bang(db).as_syntax_node());
+        self.replace(start, bang - start, format!("{TRACE}::print({line}, {new_line}, format!"));
+        self.insert(self.end(node), ")".to_string());
     }
 
     // Calls that report values can fail to compile, for example on a moved value,
@@ -78,8 +107,14 @@ impl<'a> Rewriter<'a> {
                 self.function(ast::FunctionWithBody::from_syntax_node(self.db, node));
                 return;
             }
+            SyntaxKind::ExprInlineMacro => {
+                if function.is_some() {
+                    self.print(node);
+                }
+                return;
+            }
             // A closure can run from inside another function, so its lines would land in the wrong frame.
-            SyntaxKind::ExprClosure | SyntaxKind::ExprInlineMacro | SyntaxKind::ItemInlineMacro => return,
+            SyntaxKind::ExprClosure | SyntaxKind::ItemInlineMacro => return,
             _ => {}
         }
         let Some(function) = function else {
@@ -430,7 +465,7 @@ fn main() -> ExitCode {
     for insertion in insertions {
         output.push_str(&source[at..insertion.offset]);
         output.push_str(&insertion.text);
-        at = insertion.offset;
+        at = insertion.offset + insertion.replaces;
     }
     output.push_str(&source[at..]);
     print!("{output}");

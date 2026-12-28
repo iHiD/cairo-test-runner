@@ -34,7 +34,7 @@ cd program || exit 1
 
 features="programs.stdout"
 if [ -f .worlds-traced ]; then
-    features="${features}	programs.executed_lines"
+    features="${features}	programs.executed_lines	programs.stdout_per_line"
 fi
 # The script keeps this end of the calls pipe open until the program ends, so a
 # caller that reads the pipe until it closes also reads every call and event.
@@ -68,6 +68,7 @@ fi
     # C name line args: a world call. E function name line: a function starts. R function: it returns.
     # L line function: a line starts. V line name value: a variable changed.
     # M line name value: a variable may have changed, and is sent if its value differs.
+    # P line text: the program printed this text. It is sent, and printed as well.
     function event(text,    field, value, key) {
         split(text, field, "\t")
         if (field[1] == "C") {
@@ -94,6 +95,12 @@ fi
             } else {
                 send("@line_started\t" field[2])
             }
+        } else if (field[1] == "P") {
+            value = text
+            sub(/^[^\t]*\t[^\t]*\t/, "", value)
+            send("@stdout_written\t" field[2] "\t" value)
+            printf "%s", unescape(value)
+            fflush()
         } else if (field[1] == "V" || field[1] == "M") {
             if (stopped) return
             value = text
@@ -103,6 +110,21 @@ fi
             last[key] = value
             send("@variable_changed\t" field[2] "\t" field[3] "\t" value)
         }
+    }
+
+    function unescape(text,    plain, i, char) {
+        plain = ""
+        for (i = 1; i <= length(text); i++) {
+            char = substr(text, i, 1)
+            if (char == "\\" && i < length(text)) {
+                char = substr(text, ++i, 1)
+                if (char == "t") char = "\t"
+                else if (char == "n") char = "\n"
+                else if (char == "r") char = "\r"
+            }
+            plain = plain char
+        }
+        return plain
     }
 
     NR == 1 && /^ *Executing program$/ { next }

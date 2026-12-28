@@ -39,7 +39,7 @@ run_program() {
     (
         exec 3<> "${work_dir}/calls" 4<> "${work_dir}/replies"
         while IFS= read -r call <&3; do
-            echo "${call}" >> "${work_dir}/received"
+            printf "%s\n" "${call}" >> "${work_dir}/received"
             case "${call}" in @*) continue ;; esac
             printf '%b\n' "$1" >&4
         done
@@ -78,13 +78,13 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
+check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.stdout_per_line,@line_started 5,move 5,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 check "maze, failed call: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
+check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.stdout_per_line,@line_started 5,move 5,"
 check "maze, done: exit code" "${program_exit_code}" 0
 check "maze, done: output" "$(cat "${work_dir}/output")" ""
 
@@ -104,6 +104,7 @@ run_program 'ok'
 check "panics: exit code" "${program_exit_code}" 1
 check "panics: output" "$(cat "${work_dir}/output")" "Started
 error: Panicked with \"Something went wrong\"."
+check "panics: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.stdout_per_line,@line_started 3,@stdout_written 3 Started\\n,@line_started 4,"
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile
