@@ -24,7 +24,8 @@ build_program() {
         cp "$2/interop.cairo" "$2/maze.cairo" "$2/preprocess.sh" "${work_dir}/program/"
     fi
     cp -r "$1/." "${work_dir}/program"
-    bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
+    : > "${work_dir}/build-events"
+    INTEROP_CALLS="${work_dir}/build-events" bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
     build_exit_code=$?
 }
 
@@ -78,13 +79,13 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
+check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.structured_errors,@line_started 5,move 5,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 check "maze, failed call: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
+check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.structured_errors,@line_started 5,move 5,"
 check "maze, done: exit code" "${program_exit_code}" 0
 check "maze, done: output" "$(cat "${work_dir}/output")" ""
 
@@ -104,6 +105,7 @@ run_program 'ok'
 check "panics: exit code" "${program_exit_code}" 1
 check "panics: output" "$(cat "${work_dir}/output")" "Started
 error: Panicked with \"Something went wrong\"."
+check "panics: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.structured_errors,@line_started 3,@line_started 4,@error_raised runtime 4 panic Something went wrong,@error_frame_added 4 main.cairo main,"
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile
@@ -113,6 +115,14 @@ grep -q -e "--> main.cairo:3:" "${work_dir}/build-output" || {
     cat "${work_dir}/build-output"
     exit_code=1
 }
+
+check "does-not-compile: build events" "$(grep '^@error_raised' "${work_dir}/build-events" | cut -f 1-11)" "$(printf '@error_raised\tcompile\t3\t\tMismatched types. The type `core::integer::u32` cannot be created from a string literal.\tfile\tmain.cairo\tstart_column\t22\tend_line\t3')"
+check "does-not-compile: end column" "$(grep '^@error_raised' "${work_dir}/build-events" | cut -f 12-13)" "$(printf 'end_column\t28')"
+
+echo "syntax-error: the first syntax error is sent, and the errors after it aren't"
+build_program program-tests/syntax-error
+check "syntax-error: build exit code" "${build_exit_code}" 1
+check "syntax-error: build events" "$(grep '^@error_raised' "${work_dir}/build-events" | cut -f 1-13)" "$(printf "@error_raised\tsyntax\t3\t\tMissing token ';'.\tfile\tmain.cairo\tstart_column\t19\tend_line\t3\tend_column\t19")"
 
 echo "does-not-compile: a program that wasn't built doesn't run"
 run_program 'ok'

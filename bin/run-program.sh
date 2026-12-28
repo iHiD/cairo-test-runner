@@ -36,6 +36,7 @@ features="programs.stdout"
 if [ -f .worlds-traced ]; then
     features="${features}	programs.executed_lines"
 fi
+features="${features}	programs.structured_errors"
 # The script keeps this end of the calls pipe open until the program ends, so a
 # caller that reads the pipe until it closes also reads every call and event.
 if [ -n "${INTEROP_CALLS:-}" ]; then
@@ -58,6 +59,7 @@ fi
     BEGIN {
         mark = "#worlds#"
         calls = ENVIRON["INTEROP_CALLS"]
+        short_string = "\\(\047[^\047]*\047\\)"
     }
 
     function send(text) {
@@ -77,6 +79,7 @@ fi
         } else if (field[1] == "E") {
             depth++
             function_id[depth] = field[2]
+            function_name[depth] = field[3]
             current[depth] = ""
             frame[depth] = ++frames
         } else if (field[1] == "R") {
@@ -105,10 +108,48 @@ fi
         }
     }
 
+    function escape(text,    escaped, i, char) {
+        escaped = ""
+        for (i = 1; i <= length(text); i++) {
+            char = substr(text, i, 1)
+            if (char == "\\") escaped = escaped "\\\\"
+            else if (char == "\t") escaped = escaped "\\t"
+            else if (char == "\r") escaped = escaped "\\r"
+            else escaped = escaped char
+        }
+        return escaped
+    }
+
+    # Scarb prints a panic as `Panicked with "<text>".` for a ByteArray, and as
+    # `Panicked with 0x... (<the text in quotes>).` for each short string. A panic carries no line,
+    # so the error takes the current line of each frame from the tracer.
+    function panicked(text,    message, found, frame_depth) {
+        message = text
+        sub(/^.*error: Panicked with /, "", message)
+        if (message ~ /^".*"\.$/) {
+            message = substr(message, 2, length(message) - 3)
+        } else if (match(message, short_string)) {
+            found = ""
+            while (match(message, short_string)) {
+                found = found (found == "" ? "" : ", ") substr(message, RSTART + 2, RLENGTH - 4)
+                message = substr(message, RSTART + RLENGTH)
+            }
+            message = found
+        } else {
+            sub(/\.$/, "", message)
+        }
+        send("@error_raised\truntime\t" current[depth] "\tpanic\t" escape(message))
+        for (frame_depth = depth; frame_depth >= 1; frame_depth--) {
+            send("@error_frame_added\t" current[frame_depth] "\tmain.cairo\t" function_name[frame_depth])
+        }
+        if (calls != "") fflush(calls)
+    }
+
     NR == 1 && /^ *Executing program$/ { next }
     held { print line; held = 0 }
     substr($0, 1, 8) == mark { event(substr($0, 9)); next }
     /error: Panicked with "exit [0-9]+"\.$/ { line = $0; held = 1; next }
+    /error: Panicked with / { panicked($0) }
     { print; fflush() }
     END {
         if (calls != "") fflush(calls)
