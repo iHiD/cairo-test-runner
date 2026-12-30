@@ -146,13 +146,34 @@ impl<'a> Rewriter<'a> {
             }
             _ => None,
         };
+        // A call after a loop that never ends, or after a `return`, would never run, and the
+        // compiler would warn about it. Any warning makes the build check the code as written too.
+        let ends = match statements.last() {
+            Some(ast::Statement::Expr(statement)) => self.never_ends(statement.expr(db).as_syntax_node()),
+            Some(ast::Statement::Return(_)) => true,
+            _ => false,
+        };
         match tail {
+            _ if ends => {}
             Some(expr) => self.wrap_return(expr, &function),
             None => {
                 let close = self.start(body.rbrace(db).as_syntax_node());
                 self.insert(close, format!("{TRACE}::leave({}); ", function.id));
             }
         }
+    }
+
+    // A `loop` with no `break` of its own never ends.
+    fn never_ends(&self, expr: SyntaxNode<'a>) -> bool {
+        expr.kind(self.db) == SyntaxKind::ExprLoop && !self.breaks(expr)
+    }
+
+    fn breaks(&self, node: SyntaxNode<'a>) -> bool {
+        node.get_children(self.db).iter().any(|child| match child.kind(self.db) {
+            SyntaxKind::StatementBreak => true,
+            SyntaxKind::ExprLoop | SyntaxKind::ExprWhile | SyntaxKind::ExprFor | SyntaxKind::ExprClosure => false,
+            _ => self.breaks(*child),
+        })
     }
 
     // `expr` becomes `{ let __worlds_r = expr; leave(); __worlds_r }`, on the same lines.

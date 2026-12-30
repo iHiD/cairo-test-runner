@@ -97,6 +97,25 @@ diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=
 check "lines: exit code" "${program_exit_code}" 0
 check "lines: output" "$(cat "${work_dir}/output")" "Walked 2"
 
+echo "endless: a loop that never ends builds traced, with no warning"
+build_program program-tests/endless program-tests/maze
+check "endless: build exit code" "${build_exit_code}" 0
+check "endless: build output" "$(cat "${work_dir}/build-output")" ""
+check "endless: traced" "$(test -f "${work_dir}/program/program/.worlds-traced" && echo yes)" "yes"
+run_program 'done'
+check "endless: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,@line_started 6,move 6,"
+check "endless: exit code" "${program_exit_code}" 0
+
+echo "unreachable: the student's own warning names their line"
+build_program program-tests/unreachable program-tests/maze
+check "unreachable: build exit code" "${build_exit_code}" 0
+grep -q -e "--> main.cairo:8:" "${work_dir}/build-output" || {
+    echo "unreachable: the build's output has no warning for line 8"
+    cat "${work_dir}/build-output"
+    exit_code=1
+}
+check "unreachable: traced" "$(test -f "${work_dir}/program/program/.worlds-traced" && echo yes)" "yes"
+
 echo "panics: a panic gives exit code 1 and Scarb's line"
 build_program program-tests/panics
 check "panics: build exit code" "${build_exit_code}" 0
