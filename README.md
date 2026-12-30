@@ -68,7 +68,7 @@ The package is built with the feature `calls_on_stdout`, so the program's librar
 The script reads the program's output with `awk`, and writes those lines to the calls pipe in the order they were printed.
 The rest of the output is the program's own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout`, `programs.executed_lines`, `programs.stdout_per_line` and `programs.structured_errors`, separated by tabs.
 
 ### Executed lines
 
@@ -85,6 +85,10 @@ It inserts calls to `line-trace/worlds_trace.cairo` inside existing lines, so ev
   The tracer picks between the two at compile time, with a negative impl, so the tool needs no types.
 - Each function sends when it starts and returns, so the script knows which function's variables it is looking at.
 - After 10,000 lines the script sends `@lines_stopped` and drops the later line and variable events.
+- Each `println!` and `print!` in `main.cairo` becomes a call that sends the text with its line.
+  The script sends it as `@stdout_written` and prints the text as well, so the program's output stays the same.
+  The engine removes the printed copies from the plain output.
+  Prints in other files, and prints in closures, stay plain output.
 
 Cairo has no state that outlives a function, so the copy prints each event as a line that starts with `#worlds#`, and the script's `awk` keeps the state: the current line, the frames, each variable's last value and the count of lines.
 The world's calls go through the same output, so every event stays in order with them.

@@ -1,4 +1,4 @@
-@launched	programs.stdout	programs.executed_lines	programs.structured_errors
+@launched	programs.stdout	programs.executed_lines	programs.stdout_per_line	programs.structured_errors
 @line_started	26
 @variable_changed	15	steps	2
 @line_started	16
@@ -24,3 +24,4 @@ move	18
 @line_started	30
 @line_started	11
 @line_started	31
+@stdout_written	31	Walked 2\n

@@ -40,7 +40,7 @@ run_program() {
     (
         exec 3<> "${work_dir}/calls" 4<> "${work_dir}/replies"
         while IFS= read -r call <&3; do
-            echo "${call}" >> "${work_dir}/received"
+            printf "%s\n" "${call}" >> "${work_dir}/received"
             case "${call}" in @*) continue ;; esac
             printf '%b\n' "$1" >&4
         done
@@ -79,13 +79,13 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.structured_errors,@line_started 5,move 5,"
+check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.stdout_per_line programs.structured_errors,@line_started 5,move 5,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 check "maze, failed call: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.structured_errors,@line_started 5,move 5,"
+check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.stdout_per_line programs.structured_errors,@line_started 5,move 5,"
 check "maze, done: exit code" "${program_exit_code}" 0
 check "maze, done: output" "$(cat "${work_dir}/output")" ""
 
@@ -104,7 +104,7 @@ check "endless: build exit code" "${build_exit_code}" 0
 check "endless: build output" "$(cat "${work_dir}/build-output")" ""
 check "endless: traced" "$(test -f "${work_dir}/program/program/.worlds-traced" && echo yes)" "yes"
 run_program 'done'
-check "endless: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,@line_started 6,move 6,"
+check "endless: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.stdout_per_line programs.structured_errors,@line_started 5,@line_started 6,move 6,"
 check "endless: exit code" "${program_exit_code}" 0
 
 echo "unreachable: the student's own warning names their line"
@@ -124,7 +124,7 @@ run_program 'ok'
 check "panics: exit code" "${program_exit_code}" 1
 check "panics: output" "$(cat "${work_dir}/output")" "Started
 error: Panicked with \"Something went wrong\"."
-check "panics: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.structured_errors,@line_started 3,@line_started 4,@error_raised runtime 4 panic Something went wrong,@error_frame_added 4 main.cairo main,"
+check "panics: calls" "$(received)" "@launched programs.stdout programs.executed_lines programs.stdout_per_line programs.structured_errors,@line_started 3,@stdout_written 3 Started\\n,@line_started 4,@error_raised runtime 4 panic Something went wrong,@error_frame_added 4 main.cairo main,"
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile
