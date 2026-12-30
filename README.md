@@ -59,13 +59,39 @@ Cairo gives a function no way to learn the line it was called from.
 A library that needs the line can put `preprocess.sh` in the folder.
 The script runs it on the copy of the code before the build.
 If the compiler then reports anything, the script also builds the code as it was written, so the errors and warnings show the student's own text.
+A program that compiles with no warnings is built once.
 
 `./bin/run-program.sh <program-dir>` runs the built program once with `scarb execute`.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
-A Cairo program can't open a file, so the program's library uses Scarb's `shell` oracle to send each call to the caller and read the reply.
-The program's output and error output are its own.
+A Cairo program can't open a file, and it reaches the pipes only through Scarb's `shell` oracle, which reads each reply.
+The package is built with the feature `calls_on_stdout`, so the program's library prints each call as a line that starts with `#worlds#`.
+The script reads the program's output with `awk`, and writes those lines to the calls pipe in the order they were printed.
+The rest of the output is the program's own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.executed_lines`, separated by tabs.
+
+### Executed lines
+
+The build also writes a traced copy of `main.cairo`, and that copy becomes the program.
+`worlds_lines`, a small Rust tool in `line-trace/` built on the Cairo compiler's own parser, writes the copy.
+It inserts calls to `line-trace/worlds_trace.cairo` inside existing lines, so every line keeps its number and the compiler names the student's lines.
+
+- Before each statement, the copy sends the line.
+  A loop sends its line again each time it goes round.
+  Statements on one line send the line once, unless a world call comes between them.
+- After each `let`, assignment and compound assignment, and for each parameter and `for` variable, the copy sends the variable's value.
+  After a statement that calls a method on a variable or passes it as `ref`, the variable is sent if its value changed.
+  A value is its `Debug` text, cut to 100 bytes, or `<value>` when its type has no `Debug`.
+  The tracer picks between the two at compile time, with a negative impl, so the tool needs no types.
+- Each function sends when it starts and returns, so the script knows which function's variables it is looking at.
+- After 10,000 lines the script sends `@lines_stopped` and drops the later line and variable events.
+
+Cairo has no state that outlives a function, so the copy prints each event as a line that starts with `#worlds#`, and the script's `awk` keeps the state: the current line, the frames, each variable's last value and the count of lines.
+The world's calls go through the same output, so every event stays in order with them.
+
+If the traced copy fails to compile, for example because it reports a value after a method took it, the build writes the copy again without reporting values on the lines the compiler named, and tries once more.
+If that fails too, the program is the plain build, and the run leaves `programs.executed_lines` out of `@launched`.
+The compiler's errors and warnings always come from a build of the code as it was written.
 
 Cairo has no exit function, and a panic is the only way a program can stop early.
 A program that panics ends with exit code 1, and Scarb's `error: Panicked with` line is the last line of its output.

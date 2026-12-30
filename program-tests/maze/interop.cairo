@@ -12,9 +12,7 @@ pub fn exec(name: ByteArray, line: u32, args: Span<ByteArray>) -> ByteArray {
         call.append(@"\t");
         call.append(arg);
     }
-    let command = format!("echo {} > $INTEROP_CALLS && head -n 1 $INTEROP_REPLIES", quote(@call));
-
-    let (status, value) = match shell(command) {
+    let (status, value) = match shell(send(call)) {
         Ok((0, reply)) => split(@reply),
         Ok((_, _)) => panic!("INTEROP_CALLS and INTEROP_REPLIES must name the two pipes."),
         Err(reason) => panic!("The call didn't reach the caller: {}", reason),
@@ -67,6 +65,20 @@ fn stop(code: u8) -> ByteArray {
     panic!("exit {}", code)
 }
 
+// Passes the call on, and returns the command that reads its reply.
+// A runner that reads the program's output builds with the feature `calls_on_stdout`.
+// It passes each call to the engine in order with the program's own prints and events.
+#[cfg(feature: 'calls_on_stdout')]
+fn send(call: ByteArray) -> ByteArray {
+    println!("#worlds#C\t{}", call);
+    "head -n 1 $INTEROP_REPLIES"
+}
+
+#[cfg(not(feature: 'calls_on_stdout'))]
+fn send(call: ByteArray) -> ByteArray {
+    format!("echo {} > $INTEROP_CALLS && head -n 1 $INTEROP_REPLIES", quote(@call))
+}
+
 // Runs one command line with Scarb's `shell` oracle, and returns its exit code and what it printed.
 #[feature("corelib-internal-use")]
 fn shell(command: ByteArray) -> Result<(i32, ByteArray), ByteArray> {
@@ -85,6 +97,7 @@ fn shell(command: ByteArray) -> Result<(i32, ByteArray), ByteArray> {
 }
 
 // Puts the text in single quotes for the oracle's shell, which reads everything inside them as it is.
+#[cfg(not(feature: 'calls_on_stdout'))]
 fn quote(text: @ByteArray) -> ByteArray {
     let mut quoted: ByteArray = "'";
     let mut i = 0;

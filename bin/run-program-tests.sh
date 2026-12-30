@@ -16,9 +16,14 @@ work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
 # $1: program folder
+# $2: a folder to take the library's files from as well (optional)
 build_program() {
     rm -rf "${work_dir}/program"
-    cp -r "$1" "${work_dir}/program"
+    mkdir "${work_dir}/program"
+    if [ -n "$2" ]; then
+        cp "$2/interop.cairo" "$2/maze.cairo" "$2/preprocess.sh" "${work_dir}/program/"
+    fi
+    cp -r "$1/." "${work_dir}/program"
     bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
     build_exit_code=$?
 }
@@ -73,15 +78,43 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(received)" "@launched programs.stdout,move 5,"
+check "maze, failed call: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 check "maze, failed call: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(received)" "@launched programs.stdout,move 5,"
+check "maze, done: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,move 5,"
 check "maze, done: exit code" "${program_exit_code}" 0
 check "maze, done: output" "$(cat "${work_dir}/output")" ""
+
+echo "lines: a traced build, with one value it can't report after it was moved"
+build_program program-tests/lines program-tests/maze
+check "lines: build exit code" "${build_exit_code}" 0
+check "lines: build output" "$(cat "${work_dir}/build-output")" ""
+run_program 'ok\ttrue'
+diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
+check "lines: exit code" "${program_exit_code}" 0
+check "lines: output" "$(cat "${work_dir}/output")" "Walked 2"
+
+echo "endless: a loop that never ends builds traced, with no warning"
+build_program program-tests/endless program-tests/maze
+check "endless: build exit code" "${build_exit_code}" 0
+check "endless: build output" "$(cat "${work_dir}/build-output")" ""
+check "endless: traced" "$(test -f "${work_dir}/program/program/.worlds-traced" && echo yes)" "yes"
+run_program 'done'
+check "endless: calls" "$(received)" "@launched programs.stdout programs.executed_lines,@line_started 5,@line_started 6,move 6,"
+check "endless: exit code" "${program_exit_code}" 0
+
+echo "unreachable: the student's own warning names their line"
+build_program program-tests/unreachable program-tests/maze
+check "unreachable: build exit code" "${build_exit_code}" 0
+grep -q -e "--> main.cairo:8:" "${work_dir}/build-output" || {
+    echo "unreachable: the build's output has no warning for line 8"
+    cat "${work_dir}/build-output"
+    exit_code=1
+}
+check "unreachable: traced" "$(test -f "${work_dir}/program/program/.worlds-traced" && echo yes)" "yes"
 
 echo "panics: a panic gives exit code 1 and Scarb's line"
 build_program program-tests/panics

@@ -10,3 +10,4 @@ bin/run-tests.sh
 tests/
 program-tests/
 bin/run-program-tests.sh
+line-trace/target
